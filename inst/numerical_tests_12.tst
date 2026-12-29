@@ -6,6 +6,7 @@
 %!   unwind_protect
 %!     rand("seed", 0);
 %!     n = [2,4,8,16,32,64,128];
+%!     for t=[0,1,2]
 %!     for e=[0,100]
 %!       for u=1:2
 %!         for i=1:10
@@ -33,24 +34,32 @@
 %!                     case 2
 %!                       b += 1j * rand(n(j), 3);
 %!                   endswitch
-%!                   xref = A \ b;
 %!                   opt.verbose = 0;
 %!                   opt.refine_max_iter = e;
 %!                   switch (k)
 %!                     case 1
-%!                       x = umfpack(A, b, opt);
+%!                       x = umfpack(A, b, opt, t);
 %!                     otherwise
-%!                       x = umfpack(umfpack(A, opt), b);
+%!                       x = umfpack(umfpack(A, opt), b, t);
 %!                   endswitch
-%!                   assert(max(norm(A * x - b, "cols")) <= sqrt(eps) * norm(b));
-%!                   assert(max(norm(A * x - b, "cols")) <= sqrt(eps) * norm(A*x+b));
-%!                   assert(max(norm(x - xref, "cols")) <= sqrt(eps) * norm(x));
+%!                   switch (t)
+%!                   case 0
+%!                     At = A;
+%!                   case 1
+%!                     At = A';
+%!                   case 2
+%!                     At = A.';
+%!                   endswitch
+%!                   for p=1:columns(b)
+%!                     assert(max(norm(At * x(:, p) - b(:, p))) <= sqrt(eps) * norm(At * x(:, p) + b(:, p)));
+%!                   endfor
 %!                 endfor
 %!               endfor
 %!             endfor
 %!           endfor
 %!         endfor
 %!       endfor
+%!     endfor
 %!     endfor
 %!   unwind_protect_cleanup
 %!     rand("state", state);

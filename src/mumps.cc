@@ -124,7 +124,7 @@ public:
      MumpsObject();
      explicit MumpsObject(const SparseMatrixType& A, const Options& options);
      virtual ~MumpsObject(void);
-     DenseMatrixType solve(const DenseMatrixType& b);
+     DenseMatrixType solve(const DenseMatrixType& b, MUMPS_INT sys);
      static octave_value_list solve(const octave_value_list& args);
      virtual bool is_constant(void) const override { return true; }
      virtual bool is_defined(void) const override { return true; }
@@ -351,7 +351,7 @@ MumpsObject<T>::~MumpsObject()
 
 template <typename T>
 typename MumpsObject<T>::DenseMatrixType
-MumpsObject<T>::solve(const DenseMatrixType& b)
+MumpsObject<T>::solve(const DenseMatrixType& b, MUMPS_INT sys)
 {
      DenseMatrixType x = b;
 
@@ -364,7 +364,13 @@ MumpsObject<T>::solve(const DenseMatrixType& b)
      for (octave_idx_type i = 0; i < x.columns(); ++i) {
           id.rhs = MumpsTraits<T>::convert_pointer(px);
 
+          const MUMPS_INT oldsys = id.icntl[8];
+
+          id.icntl[8] = sys;
+
           MumpsTraits<T>::mumps_c(&id);
+
+          id.icntl[8] = oldsys;
 
           if (id.info[0] != 0) {
                throw std::runtime_error("mumps: failed to solve for x");
@@ -388,6 +394,7 @@ MumpsObject<T>::solve(const octave_value_list& args)
      bool bHaveMatrix = false;
      bool bHaveRightHandSide = false;
      octave_idx_type n = 0;
+     MUMPS_INT sys = 1;
 
      if (args(iarg).is_matrix_type()) {
           A = MumpsTraits<T>::sparse_matrix_value(args(iarg++));
@@ -532,6 +539,19 @@ MumpsObject<T>::solve(const octave_value_list& args)
           }
      }
 
+     if (args.length() > iarg) {
+          switch (args(iarg++).long_value()) {
+          case 0:
+               sys = 1;
+               break;
+          case 2:
+               sys = 0;
+               break;
+          default:
+               error_with_id("mumps:solve", "invalid argument sys=%d", sys);
+          }
+     }
+
      try {
           if (bHaveMatrix) {
                pMumps = new MumpsObject<T>{A, options};
@@ -540,7 +560,7 @@ MumpsObject<T>::solve(const octave_value_list& args)
           }
 
           if (bHaveRightHandSide) {
-               retval.append(pMumps->solve(b));
+               retval.append(pMumps->solve(b, sys));
 
                if (bOwnMumps) {
                     delete pMumps;

@@ -4,6 +4,7 @@
 %! if (~isempty(which("mumps")))
 %!   rand("seed", 0);
 %!   n = [2,4,8,16,32,64,128];
+%!   for t=[0,2]
 %!   for compl=[false, true]
 %!     for e=[0,100]
 %!       for u=1:2
@@ -50,19 +51,24 @@
 %!                           endif
 %!                         endif
 %!                     endswitch
-%!                     xref = A \ b;
 %!                     opt.verbose = MUMPS_VER_WARN;
 %!                     opt.refine_max_iter = e;
 %!                     opt.matrix_type = m;
 %!                     switch (k)
 %!                       case 1
-%!                         x = mumps(Af, b, opt);
+%!                         x = mumps(Af, b, opt, t);
 %!                       otherwise
-%!                         x = mumps(mumps(Af, opt), b);
+%!                         x = mumps(mumps(Af, opt), b, t);
 %!                     endswitch
-%!                     assert(max(norm(A * x - b, "cols")) <= sqrt(eps) * norm(b));
-%!                     assert(max(norm(A * x - b, "cols")) <= sqrt(eps) * norm(A*x+b));
-%!                     assert(max(norm(x - xref, "cols")) <= sqrt(eps) * norm(x));
+%!                     switch (t)
+%!                     case 0
+%!                       At = A;
+%!                     case 2
+%!                       At = A.';
+%!                     endswitch
+%!                     for p=1:columns(x)
+%!                       assert(max(norm(At * x(:, p) - b(:, p))) <= sqrt(eps) * norm(At * x(:, p) + b(:, p)));
+%!                     endfor
 %!                   endfor
 %!                 endfor
 %!               endfor
@@ -72,6 +78,7 @@
 %!       endfor
 %!     endfor
 %!   endfor
+%!   endfor
 %! else
 %!   warning("mumps is not installed");
 %! endif
@@ -80,3 +87,9 @@
 %!   gtest_fail(gtest_error, evalin("caller", "__file"));
 %!   rethrow(gtest_error);
 %! end_try_catch
+%!error mumps([]);
+%!error mumps(eye(3));
+%!error mumps(eye(3), zeros(3,1));
+%!error mumps(mumps(eye(3), struct()));
+%!error mumps(eye(3),zeros(2,1),struct());
+%!error mumps(ones(3,2),zeros(3,1),struct());

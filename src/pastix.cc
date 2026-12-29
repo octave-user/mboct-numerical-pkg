@@ -401,7 +401,7 @@ PastixObject<T>::PastixObject(const SparseMatrixType& A, const Options& options)
                zeros_list[i] = i + baseval;
           }
 
-          pastixIsolateUnknowns(pastix_data, zeroDiagCnt, &zeros_list.front());
+          pastixIsolateUnknowns(pastix_data, &spm, zeroDiagCnt, &zeros_list.front());
      }
 
      rc = pastix_task_analyze(pastix_data, &spm);
@@ -791,105 +791,116 @@ octave_value_list PastixObject<T>::eval(const octave_value_list& args, int nargo
      bool bHaveMatrix = false;
      bool bHaveRightHandSide = false;
 
-     if (args(iarg).is_matrix_type()) {
-          A = (args(iarg++).*PastixTraits<T>::sparse_matrix_value)(false);
+     try {
+          if (args(iarg).is_matrix_type()) {
+               A = (args(iarg++).*PastixTraits<T>::sparse_matrix_value)(false);
 
 #if OCTAVE_MAJOR_VERSION < 6
-          if (error_state) {
-               return retval;
-          }
+               if (error_state) {
+                    return retval;
+               }
 #endif
 
-          if (A.rows() != A.columns()) {
-               error_with_id("pastix:input", "pastix: matrix A must be square");
-               return retval;
+               if (A.rows() != A.columns()) {
+                    error_with_id("pastix:input", "pastix: matrix A must be square");
+                    return retval;
+               }
+
+               if (A.columns() < 1) {
+                    error_with_id("pastix:input", "pastix: matrix A must have at least one column");
+                    return retval;
+               }
+
+               bHaveMatrix = true;
+          } else {
+               octave_base_value& oOctaveObj = const_cast<octave_base_value&>(args(iarg++).get_rep());
+               pPastix = dynamic_cast<PastixObject<T>*>(&oOctaveObj);
+
+               if (!pPastix) {
+                    error_with_id("pastix:input", "pastix: class(pastix_obj) must be equal to \"pastix\"");
+                    return retval;
+               }
           }
 
-          if (A.columns() < 1) {
-               error_with_id("pastix:input", "pastix: matrix A must have at least one column");
-               return retval;
-          }
+          DenseMatrixType x, b;
 
-          bHaveMatrix = true;
-     } else {
-          octave_base_value& oOctaveObj = const_cast<octave_base_value&>(args(iarg++).get_rep());
-          pPastix = dynamic_cast<PastixObject<T>*>(&oOctaveObj);
+          if (!bHaveMatrix || args.length() >= 3) {
+               if (args(0).isreal() && !args(0).is_matrix_type() && args(1).iscomplex()) {
+                    error_with_id("pastix:input", "pastix: complex right hand side cannot be used with a real matrix");
+                    return retval;
+               }
 
-          if (!pPastix) {
-               error_with_id("pastix:input", "pastix: class(pastix_obj) must be equal to \"pastix\"");
-               return retval;
-          }
-     }
-
-     DenseMatrixType x, b;
-
-     if (!bHaveMatrix || args.length() >= 3) {
-          if (args(0).isreal() && !args(0).is_matrix_type() && args(1).iscomplex()) {
-               error_with_id("pastix:input", "pastix: complex right hand side cannot be used with a real matrix");
-               return retval;
-          }
-
-          b = (args(iarg++).*PastixTraits<T>::matrix_value)(false);
+               b = (args(iarg++).*PastixTraits<T>::matrix_value)(false);
 
 #if OCTAVE_MAJOR_VERSION < 6
-          if (error_state) {
-               return retval;
-          }
+               if (error_state) {
+                    return retval;
+               }
 #endif
 
-          bHaveRightHandSide = true;
-     }
-
-     if (bHaveMatrix) {
-          if (args.length() <= iarg) {
-               error_with_id("pastix:input", "pastix: missing argument \"options\"");
-               return retval;
+               bHaveRightHandSide = true;
           }
 
-          Options options;
+          if (bHaveMatrix) {
+               if (args.length() <= iarg) {
+                    error_with_id("pastix:input", "pastix: missing argument \"options\"");
+                    return retval;
+               }
 
-          if (!get_options(args(iarg++), options)) {
-               return retval;
-          }
+               Options options;
 
-          pPastix = new PastixObjectType{A, options};
+               if (!get_options(args(iarg++), options)) {
+                    return retval;
+               }
 
-          bOwnPastix = true;
+               pPastix = new PastixObjectType{A, options};
+
+               bOwnPastix = true;
 
 #if OCTAVE_MAJOR_VERSION < 6
-          if (error_state) {
-               delete pPastix;
-               return retval;
-          }
+               if (error_state) {
+                    delete pPastix;
+                    return retval;
+               }
 #endif
-     }
-
-     pastix_trans_t sys = PastixNoTrans;
-
-     if (args.length() > iarg) {
-          switch (args(iarg++).long_value()) {
-          case 0:
-               sys = PastixNoTrans;
-               break;
-          case 2:
-               sys = PastixTrans;
-               break;
-          default:
-               sys = static_cast<pastix_trans_t>(-1);
-          }
-     }
-
-     if (bHaveRightHandSide) {
-          if (pPastix->solve(b, x, sys)) {
-               retval.append(x);
           }
 
+          pastix_trans_t sys = PastixNoTrans;
+
+          if (args.length() > iarg) {
+               const long sysarg = args(iarg++).long_value();
+
+               switch (sysarg) {
+               case 0:
+                    sys = PastixNoTrans;
+                    break;
+               case 2:
+                    sys = PastixTrans;
+                    break;
+               default:
+                    error_with_id("pastix:solver", "invalid value for sys = %ld", sysarg);
+               }
+          }
+
+          if (bHaveRightHandSide) {
+               if (pPastix->solve(b, x, sys)) {
+                    retval.append(x);
+               }
+
+               if (bOwnPastix) {
+                    delete pPastix;
+                    pPastix = nullptr;
+               }
+          } else {
+               retval.append(pPastix);
+          }
+     } catch (...) {
           if (bOwnPastix) {
                delete pPastix;
                pPastix = nullptr;
           }
-     } else {
-          retval.append(pPastix);
+
+          throw;
      }
 
      return retval;

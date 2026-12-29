@@ -62,9 +62,3 @@
 %!   gtest_fail(gtest_error, evalin("caller", "__file"));
 %!   rethrow(gtest_error);
 %! end_try_catch
-%!error mumps([]);
-%!error mumps(eye(3));
-%!error mumps(eye(3), zeros(3,1));
-%!error mumps(mumps(eye(3), struct()));
-%!error mumps(eye(3),zeros(2,1),struct());
-%!error mumps(ones(3,2),zeros(3,1),struct());
