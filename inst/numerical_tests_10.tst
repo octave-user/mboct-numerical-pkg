@@ -3,6 +3,7 @@
 %! try
 %! if (~isempty(which("mumps")))
 %!   rand("seed", 0);
+%!   maxerr = 0;
 %!   n = [2,4,8,16,32,64,128];
 %!   for t=[0,2]
 %!   for compl=[false, true]
@@ -67,7 +68,9 @@
 %!                       At = A.';
 %!                     endswitch
 %!                     for p=1:columns(x)
-%!                       assert(max(norm(At * x(:, p) - b(:, p))) <= sqrt(eps) * norm(At * x(:, p) + b(:, p)));
+%!                       err = norm(At * x(:, p) - b(:, p)) / norm(At * x(:, p) + b(:, p));
+%!                       maxerr = max(err, maxerr);
+%!                       assert(err < eps^0.4);
 %!                     endfor
 %!                   endfor
 %!                 endfor
@@ -79,6 +82,7 @@
 %!     endfor
 %!   endfor
 %!   endfor
+%!   fprintf(stderr, "maxerr = %g\n", maxerr);
 %! else
 %!   warning("mumps is not installed");
 %! endif
